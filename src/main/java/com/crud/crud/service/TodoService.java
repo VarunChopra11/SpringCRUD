@@ -6,6 +6,9 @@ import com.crud.crud.dto.CreateTodoRequest;
 import com.crud.crud.dto.UpdateTodoRequest;
 import com.crud.crud.repository.TodoRepository;
 
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -32,6 +35,7 @@ public class TodoService {
         this.mongoTemplate = mongoTemplate;
     }
 
+    @CacheEvict(value = "todoLists", allEntries = true)
     public Todo createTodo(CreateTodoRequest req, String userId) {
         LocalDateTime now = LocalDateTime.now();
 
@@ -51,6 +55,10 @@ public class TodoService {
         return todoRepository.save(todo);
     }
 
+    @Cacheable(
+        value = "todoLists",
+        key = "#userId + ':' + #status + ':' + #priority + ':' + #search"
+    )
     public List<Todo> getAllTodos(
             String userId,
             String status,
@@ -93,6 +101,7 @@ public class TodoService {
         return mongoTemplate.find(query, Todo.class);
     }
 
+    @Cacheable(value = "todos", key = "#userId + ':' + #id")
     public Optional<Todo> getTodoById(String id, String userId) {
         Query query = Query.query(
                 Criteria.where("_id").is(id)
@@ -104,25 +113,37 @@ public class TodoService {
         );
     }
 
+    @Caching(evict = {
+        @CacheEvict(value = "todos", key = "#userId + ':' + #id"),
+        @CacheEvict(value = "todoLists", allEntries = true)
+    })
     public Optional<Todo> updateTodo(
             String id,
             UpdateTodoRequest req,
             String userId
     ) {
-        return getTodoById(id, userId).map(existing -> {
+        Todo existing = mongoTemplate.findOne(
+                Query.query(
+                        Criteria.where("_id").is(id)
+                                .and("userId").is(userId)
+                ),
+                Todo.class
+        );
+
+        return Optional.ofNullable(existing).map(todo -> {
 
             Todo updated = new Todo(
-                    existing.id(),
-                    req.title() != null ? req.title() : existing.title(),
-                    req.description() != null ? req.description() : existing.description(),
-                    req.completed() != null ? req.completed() : existing.completed(),
+                    todo.id(),
+                    req.title() != null ? req.title() : todo.title(),
+                    req.description() != null ? req.description() : todo.description(),
+                    req.completed() != null ? req.completed() : todo.completed(),
                     req.priority() != null
                             ? req.priority().toLowerCase(Locale.ROOT)
-                            : existing.priority(),
-                    req.category() != null ? req.category() : existing.category(),
-                    req.dueDate() != null ? req.dueDate() : existing.dueDate(),
-                    existing.userId(),
-                    existing.createdAt(),
+                            : todo.priority(),
+                    req.category() != null ? req.category() : todo.category(),
+                    req.dueDate() != null ? req.dueDate() : todo.dueDate(),
+                    todo.userId(),
+                    todo.createdAt(),
                     LocalDateTime.now()
             );
 
@@ -130,23 +151,35 @@ public class TodoService {
         });
     }
 
+    @Caching(evict = {
+        @CacheEvict(value = "todos", key = "#userId + ':' + #id"),
+        @CacheEvict(value = "todoLists", allEntries = true)
+    })
     public Optional<Todo> toggleTodo(
             String id,
             Boolean completed,
             String userId
     ) {
-        return getTodoById(id, userId).map(existing -> {
+        Todo existing = mongoTemplate.findOne(
+                Query.query(
+                        Criteria.where("_id").is(id)
+                                .and("userId").is(userId)
+                ),
+                Todo.class
+        );
+
+        return Optional.ofNullable(existing).map(todo -> {
 
             Todo updated = new Todo(
-                    existing.id(),
-                    existing.title(),
-                    existing.description(),
+                    todo.id(),
+                    todo.title(),
+                    todo.description(),
                     completed,
-                    existing.priority(),
-                    existing.category(),
-                    existing.dueDate(),
-                    existing.userId(),
-                    existing.createdAt(),
+                    todo.priority(),
+                    todo.category(),
+                    todo.dueDate(),
+                    todo.userId(),
+                    todo.createdAt(),
                     LocalDateTime.now()
             );
 
@@ -154,6 +187,10 @@ public class TodoService {
         });
     }
 
+    @Caching(evict = {
+        @CacheEvict(value = "todos", key = "#userId + ':' + #id"),
+        @CacheEvict(value = "todoLists", allEntries = true)
+    })
     public boolean deleteTodo(String id, String userId) {
         Query query = Query.query(
                 Criteria.where("_id").is(id)
@@ -164,6 +201,10 @@ public class TodoService {
                 .getDeletedCount() > 0;
     }
 
+    @Caching(evict = {
+        @CacheEvict(value = "todos", allEntries = true),
+        @CacheEvict(value = "todoLists", allEntries = true)
+    })
     public long deleteCompletedTodos(String userId) {
         Query query = Query.query(
                 Criteria.where("userId").is(userId)

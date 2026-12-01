@@ -3,12 +3,17 @@ package com.crud.crud.service;
 import com.crud.crud.dto.CreateTodoRequest;
 import com.crud.crud.model.Todo;
 import com.crud.crud.repository.TodoRepository;
+
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
+
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.redis.serializer.JdkSerializationRedisSerializer;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -61,5 +66,20 @@ class TodoServiceTest {
         assertEquals("General", created.category());
         assertEquals(false, created.completed());
         assertEquals("clerk_user_123", savedTodo.getValue().userId());
+    }
+
+    @Test
+    void todoAndTodoListsCanBeSerializedForRedisCache() {
+        Todo todo = new Todo(
+                "todo-1", "Title", null, false, "medium", "General", null,
+                "user-1", LocalDateTime.now(), LocalDateTime.now()
+        );
+        JdkSerializationRedisSerializer serializer = new JdkSerializationRedisSerializer();
+
+        assertEquals(todo, serializer.deserialize(serializer.serialize(todo)));
+        assertEquals(
+                List.of(todo),
+                serializer.deserialize(serializer.serialize(List.of(todo)))
+        );
     }
 }
